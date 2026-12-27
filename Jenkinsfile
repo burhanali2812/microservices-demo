@@ -2,37 +2,60 @@
 pipeline {
     agent any
 
+    environment {
+        DOCKERHUB_USER = 'burhan2812'
+        IMAGE_NAME = 'cartservice'
+    }
+
     stages {
         stage('Checkout') {
             steps {
                 echo 'Repository checked out from GitHub.'
                 sh 'git status'
-                sh 'git branch --show-current'
             }
         }
 
-        stage('Inspect Project') {
+        stage('Build Cartservice Image') {
             steps {
-                echo 'Inspecting Online Boutique project...'
-                sh 'ls -la'
-                sh 'ls src'
+                sh '''
+                    docker build \
+                      -t ${DOCKERHUB_USER}/${IMAGE_NAME}:${BUILD_NUMBER} \
+                      -t ${DOCKERHUB_USER}/${IMAGE_NAME}:latest \
+                      -f src/cartservice/src/Dockerfile \
+                      src/cartservice/src
+                '''
             }
         }
 
-        stage('Validate Kubernetes Manifests') {
+        stage('Push to Docker Hub') {
             steps {
-                echo 'Checking Kubernetes manifest files...'
-                sh 'find kubernetes-manifests -type f'
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-credentials',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_TOKEN'
+                    )
+                ]) {
+                    sh '''
+                        echo "$DOCKER_TOKEN" | docker login \
+                          -u "$DOCKER_USER" --password-stdin
+
+                        docker push ${DOCKERHUB_USER}/${IMAGE_NAME}:${BUILD_NUMBER}
+                        docker push ${DOCKERHUB_USER}/${IMAGE_NAME}:latest
+
+                        docker logout
+                    '''
+                }
             }
         }
     }
 
     post {
         success {
-            echo 'CI pipeline completed successfully!'
+            echo 'Cartservice image built and pushed successfully!'
         }
         failure {
-            echo 'CI pipeline failed. Check the logs.'
+            echo 'Pipeline failed. Check the console output.'
         }
     }
 }
