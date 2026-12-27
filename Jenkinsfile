@@ -57,6 +57,10 @@ pipeline {
                             docker push "$DOCKERHUB_USER/$SERVICE:$BUILD_NUMBER"
                             docker push "$DOCKERHUB_USER/$SERVICE:latest"
 
+                            echo "Cleaning temporary Docker build cache..."
+                            docker builder prune -af
+
+
                         done <<'EOF'
 frontend|src/frontend/Dockerfile|src/frontend
 cartservice|src/cartservice/src/Dockerfile|src/cartservice/src
