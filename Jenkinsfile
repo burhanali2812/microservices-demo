@@ -14,6 +14,18 @@ pipeline {
                 sh 'git status'
             }
         }
+      stage('Unit Tests') {
+    steps {
+        sh '''
+            docker run --rm \
+              -v "$WORKSPACE/src/cartservice:/src" \
+              -w /src/tests \
+              mcr.microsoft.com/dotnet/sdk:11.0.101-resolute \
+              dotnet test cartservice.tests.csproj \
+              --logger "console;verbosity=normal"
+        '''
+    }
+}
 
         stage('Build Cartservice Image') {
             steps {
