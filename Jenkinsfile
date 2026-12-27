@@ -4,7 +4,6 @@ pipeline {
 
     environment {
         DOCKERHUB_USER = 'burhan2812'
-        IMAGE_NAME = 'cartservice'
     }
 
     stages {
@@ -14,32 +13,20 @@ pipeline {
                 sh 'git status'
             }
         }
-      stage('Unit Tests') {
-    steps {
-        sh '''
-            docker run --rm \
-              -v "$WORKSPACE/src/cartservice:/src" \
-              -w /src/tests \
-              mcr.microsoft.com/dotnet/sdk:11.0.101-resolute \
-              dotnet test cartservice.tests.csproj \
-              --logger "console;verbosity=normal"
-        '''
-    }
-}
 
-        stage('Build Cartservice Image') {
+        stage('Unit Tests') {
             steps {
                 sh '''
-                    docker build \
-                      -t ${DOCKERHUB_USER}/${IMAGE_NAME}:${BUILD_NUMBER} \
-                      -t ${DOCKERHUB_USER}/${IMAGE_NAME}:latest \
-                      -f src/cartservice/src/Dockerfile \
-                      src/cartservice/src
+                    docker run --rm \
+                      -v "$WORKSPACE/src/cartservice:/src" \
+                      -w /src/tests \
+                      mcr.microsoft.com/dotnet/sdk:11.0.101-resolute \
+                      dotnet test cartservice.tests.csproj
                 '''
             }
         }
 
-        stage('Push to Docker Hub') {
+        stage('Build and Push All Images') {
             steps {
                 withCredentials([
                     usernamePassword(
@@ -49,13 +36,39 @@ pipeline {
                     )
                 ]) {
                     sh '''
+                        set -e
+
                         echo "$DOCKER_TOKEN" | docker login \
                           -u "$DOCKER_USER" --password-stdin
 
-                        docker push ${DOCKERHUB_USER}/${IMAGE_NAME}:${BUILD_NUMBER}
-                        docker push ${DOCKERHUB_USER}/${IMAGE_NAME}:latest
+                        trap 'docker logout' EXIT
 
-                        docker logout
+                        while IFS='|' read -r SERVICE DOCKERFILE CONTEXT
+                        do
+                            echo "Building $SERVICE"
+
+                            docker build \
+                              -t "$DOCKERHUB_USER/$SERVICE:$BUILD_NUMBER" \
+                              -t "$DOCKERHUB_USER/$SERVICE:latest" \
+                              -f "$DOCKERFILE" "$CONTEXT"
+
+                            echo "Pushing $SERVICE"
+
+                            docker push "$DOCKERHUB_USER/$SERVICE:$BUILD_NUMBER"
+                            docker push "$DOCKERHUB_USER/$SERVICE:latest"
+
+                        done <<'EOF'
+frontend|src/frontend/Dockerfile|src/frontend
+cartservice|src/cartservice/src/Dockerfile|src/cartservice/src
+checkoutservice|src/checkoutservice/Dockerfile|src/checkoutservice
+currencyservice|src/currencyservice/Dockerfile|src/currencyservice
+emailservice|src/emailservice/Dockerfile|src/emailservice
+paymentservice|src/paymentservice/Dockerfile|src/paymentservice
+adservice|src/adservice/Dockerfile|src/adservice
+productcatalogservice|src/productcatalogservice/Dockerfile|src/productcatalogservice
+recommendationservice|src/recommendationservice/Dockerfile|src/recommendationservice
+shippingservice|src/shippingservice/Dockerfile|src/shippingservice
+EOF
                     '''
                 }
             }
@@ -64,10 +77,10 @@ pipeline {
 
     post {
         success {
-            echo 'Cartservice image built and pushed successfully!'
+            echo 'All microservice images built and pushed successfully!'
         }
         failure {
-            echo 'Pipeline failed. Check the console output.'
+            echo 'Pipeline failed. Check Console Output.'
         }
     }
 }
