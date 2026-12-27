@@ -73,9 +73,28 @@ EOF
                 }
             }
         }
+        stage('Functional Testing') {
+            steps {
+                sh '''
+                    set -e
+                    mkdir -p reports
+
+                    echo "Running Selenium functional tests..."
+
+                    BASE_URL=http://127.0.0.1:8081 \
+                    /opt/selenium-venv/bin/pytest \
+                      -v tests/functional/test_storefront.py \
+                      --junitxml=reports/selenium-results.xml
+                '''
+            }
+        }
     }
 
     post {
+        always {
+            junit testResults: 'reports/selenium-results.xml',
+                  allowEmptyResults: true
+        }
         success {
             echo 'All microservice images built and pushed successfully!'
         }
